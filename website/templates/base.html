@@ -21,6 +21,7 @@
             <div class="d-flex align-items-center gap-2">
                 {% if user.is_authenticated %}
                 <span class="navbar-text me-1">Logged in as {{ user.username }}</span>
+                <a href="{% url 'profile' %}" class="btn btn-outline-light btn-sm">Profile</a>
                 <form method="post" action="{% url 'logout' %}" class="mb-0">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-outline-light btn-sm">Log out</button>

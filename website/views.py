@@ -1,17 +1,18 @@
 import calendar
 from datetime import date, time
 
-DAY_START_HOUR = 4
-DAY_END_HOUR = 22
-
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
 from django.contrib.auth.views import LoginView
 from django.shortcuts import render, redirect
 
-from .models import Todo
+from .forms import ProfileForm, UserInfoForm
+from .models import Profile, Todo
+
+DAY_START_HOUR = 4
+DAY_END_HOUR = 22
 
 def home(request):
 	context = {}
@@ -77,6 +78,43 @@ def day_view(request, year, month, day):
 		for hour in range(DAY_START_HOUR, DAY_END_HOUR + 1)
 	]
 	return render(request, 'day.html', {'date': selected_date, 'hours': hours})
+
+@login_required
+def profile_view(request):
+	profile, _ = Profile.objects.get_or_create(user=request.user)
+
+	if request.method == 'POST' and request.POST.get('form_type') == 'password':
+		user_form = UserInfoForm(instance=request.user)
+		profile_form = ProfileForm(instance=profile)
+		password_form = PasswordChangeForm(request.user, request.POST)
+		if password_form.is_valid():
+			user = password_form.save()
+			update_session_auth_hash(request, user)
+			messages.success(request, "Your password has been changed.")
+			return redirect('profile')
+	elif request.method == 'POST':
+		user_form = UserInfoForm(request.POST, instance=request.user)
+		profile_form = ProfileForm(request.POST, instance=profile)
+		password_form = PasswordChangeForm(request.user)
+		if user_form.is_valid() and profile_form.is_valid():
+			user_form.save()
+			profile_form.save()
+			messages.success(request, "Your profile has been updated.")
+			return redirect('home')
+	else:
+		user_form = UserInfoForm(instance=request.user)
+		profile_form = ProfileForm(instance=profile)
+		password_form = PasswordChangeForm(request.user)
+
+	for form in (user_form, profile_form, password_form):
+		for field in form.fields.values():
+			field.widget.attrs['class'] = 'form-control'
+
+	return render(request, 'profile.html', {
+		'user_form': user_form,
+		'profile_form': profile_form,
+		'password_form': password_form,
+	})
 
 class CustomLoginView(LoginView):
 	def form_valid(self, form):
