@@ -6,6 +6,7 @@ from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm, UserCreationForm
 from django.contrib.auth.views import LoginView
+from django.http import Http404
 from django.shortcuts import render, redirect
 
 from .forms import ProfileForm, UserInfoForm
@@ -18,8 +19,14 @@ def home(request):
 	context = {}
 	if request.user.is_authenticated:
 		today = date.today()
-		year = int(request.GET.get('year', today.year))
-		month = int(request.GET.get('month', today.month))
+		try:
+			year = int(request.GET.get('year', today.year))
+			month = int(request.GET.get('month', today.month))
+			if not (1 <= month <= 12):
+				raise ValueError
+			date(year, month, 1)
+		except (ValueError, TypeError):
+			year, month = today.year, today.month
 
 		cal = calendar.Calendar(firstweekday=6)
 		weeks = cal.monthdayscalendar(year, month)
@@ -48,21 +55,30 @@ def home(request):
 
 @login_required
 def day_view(request, year, month, day):
-	selected_date = date(year, month, day)
+	try:
+		selected_date = date(year, month, day)
+	except ValueError:
+		raise Http404("Invalid date")
+
 	if request.method == 'POST':
 		action = request.POST.get('action')
 		if action == 'add':
 			title = request.POST.get('title', '').strip()
-			hour = request.POST.get('hour')
-			if title and hour is not None:
-				Todo.objects.create(user=request.user, date=selected_date, hour=int(hour), title=title)
+			hour = request.POST.get('hour', '')
+			hour = int(hour) if hour.isdigit() else None
+			if title and hour is not None and DAY_START_HOUR <= hour <= DAY_END_HOUR:
+				Todo.objects.create(user=request.user, date=selected_date, hour=hour, title=title)
 		elif action == 'toggle':
-			todo = Todo.objects.filter(user=request.user, pk=request.POST.get('todo_id')).first()
-			if todo:
-				todo.done = not todo.done
-				todo.save()
+			todo_id = request.POST.get('todo_id', '')
+			if todo_id.isdigit():
+				todo = Todo.objects.filter(user=request.user, pk=todo_id).first()
+				if todo:
+					todo.done = not todo.done
+					todo.save()
 		elif action == 'delete':
-			Todo.objects.filter(user=request.user, pk=request.POST.get('todo_id')).delete()
+			todo_id = request.POST.get('todo_id', '')
+			if todo_id.isdigit():
+				Todo.objects.filter(user=request.user, pk=todo_id).delete()
 		return redirect('day_detail', year=year, month=month, day=day)
 
 	todos_by_hour = {}
