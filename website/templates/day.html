@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}To-Do - {{ date|date:"F j, Y" }}{% endblock %}
+
+{% block content %}
+<div class="container my-4">
+    <a href="{% url 'home' %}" class="btn btn-outline-secondary btn-sm mb-3">
+        <i class="bi bi-arrow-left"></i> Back to calendar
+    </a>
+    <h1>{{ date|date:"l, F j, Y" }}</h1>
+
+    <ul class="list-group my-3">
+        {% for slot in hours %}
+        <li class="list-group-item">
+            <div class="d-flex align-items-start gap-3">
+                <div class="text-muted fw-semibold pt-1" style="width: 90px;">{{ slot.label }}</div>
+                <div class="flex-grow-1">
+                    {% for todo in slot.todos %}
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="{% if todo.done %}text-decoration-line-through text-muted{% endif %}">{{ todo.title }}</span>
+                        <form method="post" class="d-flex gap-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="todo_id" value="{{ todo.id }}">
+                            <button type="submit" name="action" value="toggle" class="btn btn-sm btn-outline-success">
+                                <i class="bi {% if todo.done %}bi-arrow-counterclockwise{% else %}bi-check-lg{% endif %}"></i>
+                            </button>
+                            <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                    <form method="post" class="d-flex gap-2 mt-1">
+                        {% csrf_token %}
+                        <input type="hidden" name="hour" value="{{ slot.hour }}">
+                        <input type="text" name="title" class="form-control form-control-sm" placeholder="Add a task...">
+                        <button type="submit" name="action" value="add" class="btn btn-sm btn-primary">Add</button>
+                    </form>
+                </div>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endblock %}

@@ -1,4 +1,104 @@
-from django.shortcuts import render
+import calendar
+from datetime import date, time
+
+DAY_START_HOUR = 4
+DAY_END_HOUR = 22
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
+from django.shortcuts import render, redirect
+
+from .models import Todo
 
 def home(request):
-	return render(request, 'home.html', {})
+	context = {}
+	if request.user.is_authenticated:
+		today = date.today()
+		year = int(request.GET.get('year', today.year))
+		month = int(request.GET.get('month', today.month))
+
+		cal = calendar.Calendar(firstweekday=6)
+		weeks = cal.monthdayscalendar(year, month)
+
+		prev_month, prev_year = (12, year - 1) if month == 1 else (month - 1, year)
+		next_month, next_year = (1, year + 1) if month == 12 else (month + 1, year)
+
+		todo_days = set(
+			Todo.objects.filter(user=request.user, date__year=year, date__month=month)
+			.values_list('date__day', flat=True)
+		)
+
+		context.update({
+			'weeks': weeks,
+			'month_name': calendar.month_name[month],
+			'year': year,
+			'month': month,
+			'today': today,
+			'prev_year': prev_year,
+			'prev_month': prev_month,
+			'next_year': next_year,
+			'next_month': next_month,
+			'todo_days': todo_days,
+		})
+	return render(request, 'home.html', context)
+
+@login_required
+def day_view(request, year, month, day):
+	selected_date = date(year, month, day)
+	if request.method == 'POST':
+		action = request.POST.get('action')
+		if action == 'add':
+			title = request.POST.get('title', '').strip()
+			hour = request.POST.get('hour')
+			if title and hour is not None:
+				Todo.objects.create(user=request.user, date=selected_date, hour=int(hour), title=title)
+		elif action == 'toggle':
+			todo = Todo.objects.filter(user=request.user, pk=request.POST.get('todo_id')).first()
+			if todo:
+				todo.done = not todo.done
+				todo.save()
+		elif action == 'delete':
+			Todo.objects.filter(user=request.user, pk=request.POST.get('todo_id')).delete()
+		return redirect('day_detail', year=year, month=month, day=day)
+
+	todos_by_hour = {}
+	for todo in Todo.objects.filter(user=request.user, date=selected_date):
+		todos_by_hour.setdefault(todo.hour, []).append(todo)
+
+	hours = [
+		{
+			'hour': hour,
+			'label': time(hour=hour).strftime('%I:%M %p').lstrip('0'),
+			'todos': todos_by_hour.get(hour, []),
+		}
+		for hour in range(DAY_START_HOUR, DAY_END_HOUR + 1)
+	]
+	return render(request, 'day.html', {'date': selected_date, 'hours': hours})
+
+class CustomLoginView(LoginView):
+	def form_valid(self, form):
+		messages.success(self.request, "You have successfully logged in.")
+		return super().form_valid(form)
+
+	def get_form(self, form_class=None):
+		form = super().get_form(form_class)
+		for field in form.fields.values():
+			field.widget.attrs['class'] = 'form-control'
+		return form
+
+def register(request):
+	if request.method == 'POST':
+		form = UserCreationForm(request.POST)
+	else:
+		form = UserCreationForm()
+	for field in form.fields.values():
+		field.widget.attrs['class'] = 'form-control'
+	if request.method == 'POST' and form.is_valid():
+		user = form.save()
+		login(request, user)
+		messages.success(request, "You have successfully logged in.")
+		return redirect('home')
+	return render(request, 'registration/register.html', {'form': form})
